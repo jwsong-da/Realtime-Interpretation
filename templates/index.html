@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dual-Channel Real-time Interpretation</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --transcript-size: 17px;
+            --translation-size: 16px;
+        }
+
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: #0a0e27;
+            color: #e0e0e0;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Header */
+        .header {
+            background: #131829;
+            padding: 16px 24px;
+            border-bottom: 2px solid #1e2639;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        h1 {
+            font-size: 20px;
+            font-weight: 600;
+            color: #fff;
+        }
+
+        /* Main Layout */
+        .main {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            height: calc(100vh - 60px);
+        }
+
+        /* Channel Panel */
+        .channel {
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            gap: 16px;
+        }
+
+        .channel.left {
+            border-right: 2px solid #1e2639;
+        }
+
+        .channel-header {
+            text-align: center;
+            padding: 16px;
+            background: #131829;
+            border-radius: 10px;
+            border: 2px solid transparent;
+        }
+
+        .channel.left .channel-header {
+            border-color: #8b5cf6;
+        }
+
+        .channel.right .channel-header {
+            border-color: #10b981;
+        }
+
+        .channel-header h2 {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .channel.left .channel-header h2 {
+            color: #a78bfa;
+        }
+
+        .channel.right .channel-header h2 {
+            color: #34d399;
+        }
+
+        /* Language Selection */
+        .lang-select {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .lang-select label {
+            font-size: 12px;
+            color: #888;
+            text-transform: uppercase;
+        }
+
+        select {
+            padding: 6px 12px;
+            border-radius: 6px;
+            border: 1px solid #2a3244;
+            background: #1a1f2e;
+            color: #fff;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        select:focus {
+            outline: none;
+            border-color: #3b82f6;
+        }
+
+        /* Channel Controls */
+        .channel-controls {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+        }
+
+        button {
+            padding: 8px 16px;
+            font-size: 13px;
+            font-weight: 600;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s;
+            flex: 1;
+        }
+
+        button:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        .start-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .start-btn:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .hold-btn {
+            background: #f59e0b;
+            color: white;
+        }
+
+        .hold-btn:hover:not(:disabled) {
+            background: #d97706;
+        }
+
+        .stop-btn {
+            background: #ef4444;
+            color: white;
+        }
+
+        .stop-btn:hover:not(:disabled) {
+            background: #dc2626;
+        }
+
+        /* Status Badge */
+        .status-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            margin-top: 8px;
+        }
+
+        .status-badge.idle {
+            background: #374151;
+            color: #9ca3af;
+        }
+
+        .status-badge.recording {
+            background: #10b981;
+            color: white;
+            animation: pulse 2s infinite;
+        }
+
+        .status-badge.paused {
+            background: #f59e0b;
+            color: white;
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.6;
+            }
+        }
+
+        /* Transcript Area */
+        .transcript-box {
+            background: #131829;
+            border-radius: 10px;
+            padding: 16px;
+            min-height: 120px;
+            flex: 0 0 auto;
+        }
+
+        .transcript-box h3 {
+            font-size: 11px;
+            color: #6b7280;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 10px;
+        }
+
+        .transcript-content {
+            font-size: var(--transcript-size);
+            line-height: 1.6;
+            color: #d1d5db;
+            min-height: 60px;
+        }
+
+        .transcript-content .interim {
+            color: #6b7280;
+            font-style: italic;
+        }
+
+        .transcript-content .final {
+            color: #f3f4f6;
+        }
+
+        /* Translation Results */
+        .results {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .results h3 {
+            font-size: 11px;
+            color: #6b7280;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 6px;
+        }
+
+        .result-card {
+            background: #131829;
+            border-radius: 8px;
+            padding: 12px 14px;
+            border-left: 3px solid #3b82f6;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .result-card .original {
+            font-size: 13px;
+            color: #9ca3af;
+            margin-bottom: 6px;
+        }
+
+        .result-card .translation {
+            font-size: var(--translation-size);
+            color: #f9fafb;
+            line-height: 1.5;
+        }
+
+        .result-card .meta {
+            font-size: 10px;
+            color: #6b7280;
+            margin-top: 6px;
+        }
+
+        /* Font Size Control */
+        .font-size-control {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: #1a1f2e;
+            padding: 6px 16px;
+            border-radius: 20px;
+            border: 1px solid #2a3244;
+        }
+
+        .font-size-control label {
+            font-size: 11px;
+            color: #888;
+            text-transform: uppercase;
+            font-weight: 600;
+        }
+
+        .font-size-control input[type="range"] {
+            width: 100px;
+            cursor: pointer;
+        }
+
+        .font-size-val {
+            font-size: 12px;
+            color: #fff;
+            min-width: 30px;
+            text-align: right;
+            font-weight: 600;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="header">
+        <h1>🎤 Dual-Channel Real-time Interpretation</h1>
+        <div class="font-size-control">
+            <label>Font Size</label>
+            <input type="range" id="fontSizeSlider" min="14" max="32" value="17">
+            <div class="font-size-val" id="fontSizeLabel">17px</div>
+        </div>
+    </div>
+
+    <div class="main">
+        <!-- Left Channel -->
+        <div class="channel left">
+            <div class="channel-header">
+                <h2>LEFT CHANNEL</h2>
+                <div class="lang-select">
+                    <label>Language:</label>
+                    <select id="langA">
+                        <option value="ko" selected>한국어</option>
+                        <option value="en">English</option>
+                        <option value="ja">日本語</option>
+                    </select>
+                </div>
+                <div class="channel-controls">
+                    <button class="start-btn" id="leftStartBtn">▶ Start</button>
+                    <button class="hold-btn" id="leftHoldBtn" disabled>⏸ Hold</button>
+                    <button class="stop-btn" id="leftStopBtn" disabled>■ Stop</button>
+                </div>
+                <div class="status-badge idle" id="leftStatus">Idle</div>
+            </div>
+            <div class="transcript-box">
+                <h3>🎤 Live Transcript</h3>
+                <div class="transcript-content" id="leftTranscript">-</div>
+            </div>
+            <div class="results">
+                <h3>🌐 Translations (Right → Left)</h3>
+                <div id="leftResults"></div>
+            </div>
+        </div>
+
+        <!-- Right Channel -->
+        <div class="channel right">
+            <div class="channel-header">
+                <h2>RIGHT CHANNEL</h2>
+                <div class="lang-select">
+                    <label>Language:</label>
+                    <select id="langB">
+                        <option value="en" selected>English</option>
+                        <option value="ja">日本語</option>
+                        <option value="ko">한국어</option>
+                    </select>
+                </div>
+                <div class="channel-controls">
+                    <button class="start-btn" id="rightStartBtn">▶ Start</button>
+                    <button class="hold-btn" id="rightHoldBtn" disabled>⏸ Hold</button>
+                    <button class="stop-btn" id="rightStopBtn" disabled>■ Stop</button>
+                </div>
+                <div class="status-badge idle" id="rightStatus">Idle</div>
+            </div>
+            <div class="transcript-box">
+                <h3>🎤 Live Transcript</h3>
+                <div class="transcript-content" id="rightTranscript">-</div>
+            </div>
+            <div class="results">
+                <h3>🌐 Translations (Left → Right)</h3>
+                <div id="rightResults"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements - Left Channel
+        const leftStartBtn = document.getElementById('leftStartBtn');
+        const leftHoldBtn = document.getElementById('leftHoldBtn');
+        const leftStopBtn = document.getElementById('leftStopBtn');
+        const leftStatus = document.getElementById('leftStatus');
+        const langASelect = document.getElementById('langA');
+        const leftTranscript = document.getElementById('leftTranscript');
+        const leftResults = document.getElementById('leftResults');
+
+        // DOM Elements - Right Channel
+        const rightStartBtn = document.getElementById('rightStartBtn');
+        const rightHoldBtn = document.getElementById('rightHoldBtn');
+        const rightStopBtn = document.getElementById('rightStopBtn');
+        const rightStatus = document.getElementById('rightStatus');
+        const langBSelect = document.getElementById('langB');
+        const rightTranscript = document.getElementById('rightTranscript');
+        const rightResults = document.getElementById('rightResults');
+
+        // State - Independent per channel
+        let leftState = 'idle';   // 'idle' | 'recording' | 'paused'
+        let rightState = 'idle';
+
+        // Connections - Independent per channel
+        let dgSocketLeft = null;
+        let dgSocketRight = null;
+        let serverSocket = null;
+        let mediaRecorder = null;
+        let audioStream = null;
+        let audioContext = null;
+        let audioQueue = [];
+        let isPlaying = false;
+
+        // Sentence buffers with merge timeout logic
+        let sentenceBufferLeft = '';
+        let sentenceBufferRight = '';
+        let flushTimerLeft = null;
+        let flushTimerRight = null;
+        const FLUSH_TIMEOUT_MS = 800;  // Match run_realtime_interpretation.py (0.8s)
+
+        // Last activity time (for merge logic)
+        let lastMergeTimeLeft = 0;
+        let lastMergeTimeRight = 0;
+
+        // === Turn-Based Audio Queue (Correct Strategy) ===
+        let audioQueueLeft = [];   // Generated TTS audio waiting to play
+        let audioQueueRight = [];
+        let isUserSpeakingLeft = true;   // Track if user is still speaking
+        let isUserSpeakingRight = true;
+
+        // Track last translation target for TTS routing
+        let lastTranslationTarget = null;  // 'left' or 'right'
+
+        // Update status badge
+        function updateStatus(channel, state) {
+            const badge = channel === 'left' ? leftStatus : rightStatus;
+            badge.className = 'status-badge ' + state;
+            badge.textContent = state === 'idle' ? 'Idle' :
+                state === 'recording' ? '🔴 Recording' :
+                    '⏸ Paused';
+        }
+
+        // Update button states for a channel
+        function updateButtons(channel) {
+            const state = channel === 'left' ? leftState : rightState;
+            const startBtn = channel === 'left' ? leftStartBtn : rightStartBtn;
+            const holdBtn = channel === 'left' ? leftHoldBtn : rightHoldBtn;
+            const stopBtn = channel === 'left' ? leftStopBtn : rightStopBtn;
+
+            switch (state) {
+                case 'idle':
+                    startBtn.disabled = false;
+                    holdBtn.disabled = true;
+                    stopBtn.disabled = true;
+                    holdBtn.textContent = '⏸ Hold';
+                    break;
+                case 'recording':
+                    startBtn.disabled = true;
+                    holdBtn.disabled = false;
+                    stopBtn.disabled = false;
+                    holdBtn.textContent = '⏸ Hold';
+                    break;
+                case 'paused':
+                    startBtn.disabled = true;
+                    holdBtn.disabled = false;
+                    stopBtn.disabled = false;
+                    holdBtn.textContent = '▶ Resume';
+                    break;
+            }
+        }
+
+        // Initialize shared resources (only once)
+        async function initializeShared() {
+            if (!audioStream) {
+                audioStream = await navigator.mediaDevices.getUserMedia({
+                    audio: { echoCancellation: true, noiseSuppression: true }
+                });
+            }
+            if (!serverSocket || serverSocket.readyState !== WebSocket.OPEN) {
+                const langA = langASelect.value;
+                const langB = langBSelect.value;
+                serverSocket = new WebSocket(`ws://${location.host}/ws/translate?lang_a=${langA}&lang_b=${langB}`);
+                serverSocket.binaryType = 'arraybuffer';
+                serverSocket.onopen = () => console.log('Server connected');
+                serverSocket.onmessage = handleServerMessage;
+                serverSocket.onerror = (e) => console.error('Server WS error:', e);
+            }
+            if (!mediaRecorder) {
+                mediaRecorder = new MediaRecorder(audioStream, {
+                    mimeType: 'audio/webm;codecs=opus'
+                });
+                mediaRecorder.ondataavailable = handleAudioData;
+            }
+        }
+
+        // Handle audio data - route to active channels (FIXED: respect Hold state per channel)
+        function handleAudioData(event) {
+            if (event.data.size === 0) return;
+
+            // Send to left channel ONLY if it's in 'recording' state (not 'paused')
+            if (leftState === 'recording' && dgSocketLeft && dgSocketLeft.readyState === WebSocket.OPEN) {
+                dgSocketLeft.send(event.data);
+            }
+            // Send to right channel ONLY if it's in 'recording' state (not 'paused')
+            if (rightState === 'recording' && dgSocketRight && dgSocketRight.readyState === WebSocket.OPEN) {
+                dgSocketRight.send(event.data);
+            }
+        }
+
+        // Start Left Channel
+        leftStartBtn.onclick = async () => {
+            try {
+                await initializeShared();
+
+                // Get Deepgram API key
+                const keyResp = await fetch('/api/deepgram-key');
+                const keyData = await keyResp.json();
+                if (!keyData.key) throw new Error('No Deepgram API key');
+
+                const langA = langASelect.value;
+                // smart_format=true: adds spacing & punctuation (essential for Korean)
+                // endpointing=1500ms: balance between sentence quality and fragmentation
+                const dgUrl = `wss://api.deepgram.com/v1/listen?model=nova-3&language=${langA}&smart_format=true&interim_results=true&endpointing=1500&utterance_end_ms=2500`;
+                dgSocketLeft = new WebSocket(dgUrl, ['token', keyData.key]);
+
+                dgSocketLeft.onopen = () => {
+                    console.log('Deepgram LEFT connected');
+                    leftState = 'recording';
+                    isUserSpeakingLeft = true;  // Mark as speaking
+                    updateStatus('left', 'recording');
+                    updateButtons('left');
+
+                    // Start MediaRecorder if not already running
+                    if (mediaRecorder.state === 'inactive') {
+                        mediaRecorder.start(100);
+                    }
+                };
+                dgSocketLeft.onmessage = (e) => handleDeepgramMessage(e, 'left');
+                dgSocketLeft.onerror = (e) => console.error('Deepgram LEFT error:', e);
+                dgSocketLeft.onclose = (e) => console.log('Deepgram LEFT closed:', e.code);
+
+            } catch (err) {
+                console.error('Left Start error:', err);
+                alert('Error: ' + err.message);
+            }
+        };
+
+        // Start Right Channel
+        rightStartBtn.onclick = async () => {
+            try {
+                await initializeShared();
+
+                // Get Deepgram API key
+                const keyResp = await fetch('/api/deepgram-key');
+                const keyData = await keyResp.json();
+                if (!keyData.key) throw new Error('No Deepgram API key');
+
+                const langB = langBSelect.value;
+                // smart_format=true: adds spacing & punctuation (essential for Korean)
+                // endpointing=1500ms: balance between sentence quality and fragmentation
+                const dgUrl = `wss://api.deepgram.com/v1/listen?model=nova-3&language=${langB}&smart_format=true&interim_results=true&endpointing=1500&utterance_end_ms=2500`;
+                dgSocketRight = new WebSocket(dgUrl, ['token', keyData.key]);
+
+                dgSocketRight.onopen = () => {
+                    console.log('Deepgram RIGHT connected');
+                    rightState = 'recording';
+                    isUserSpeakingRight = true;  // Mark as speaking
+                    updateStatus('right', 'recording');
+                    updateButtons('right');
+
+                    // Start MediaRecorder if not already running
+                    if (mediaRecorder.state === 'inactive') {
+                        mediaRecorder.start(100);
+                    }
+                };
+                dgSocketRight.onmessage = (e) => handleDeepgramMessage(e, 'right');
+                dgSocketRight.onerror = (e) => console.error('Deepgram RIGHT error:', e);
+                dgSocketRight.onclose = (e) => console.log('Deepgram RIGHT closed:', e.code);
+
+            } catch (err) {
+                console.error('Right Start error:', err);
+                alert('Error: ' + err.message);
+            }
+        };
+
+        // Hold/Resume Left - NO MediaRecorder pause, just state change
+        leftHoldBtn.onclick = () => {
+            if (leftState === 'recording') {
+                leftState = 'paused';
+                updateStatus('left', 'paused');
+                console.log('[LEFT] Paused - audio routing stopped');
+            } else if (leftState === 'paused') {
+                leftState = 'recording';
+                updateStatus('left', 'recording');
+                console.log('[LEFT] Resumed - audio routing restarted');
+            }
+            updateButtons('left');
+        };
+
+        // Hold/Resume Right - NO MediaRecorder pause, just state change
+        rightHoldBtn.onclick = () => {
+            if (rightState === 'recording') {
+                rightState = 'paused';
+                updateStatus('right', 'paused');
+                console.log('[RIGHT] Paused - audio routing stopped');
+            } else if (rightState === 'paused') {
+                rightState = 'recording';
+                updateStatus('right', 'recording');
+                console.log('[RIGHT] Resumed - audio routing restarted');
+            }
+            updateButtons('right');
+        };
+
+        // Stop Left
+        leftStopBtn.onclick = () => {
+            if (dgSocketLeft) {
+                dgSocketLeft.close(1000);
+                dgSocketLeft = null;
+            }
+            leftState = 'idle';
+            updateStatus('left', 'idle');
+            updateButtons('left');
+            sentenceBufferLeft = '';
+            if (flushTimerLeft) clearTimeout(flushTimerLeft);
+
+            // LEFT stopped speaking → play RIGHT queue (LEFT speech creates RIGHT TTS)
+            console.log(`🛑 [LEFT] Stop → Playing RIGHT audio queue`);
+            playAllAudio('right');
+
+            // Stop MediaRecorder if both channels are idle
+            if (rightState === 'idle' && mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+            }
+        };
+
+        // Stop Right
+        rightStopBtn.onclick = () => {
+            if (dgSocketRight) {
+                dgSocketRight.close(1000);
+                dgSocketRight = null;
+            }
+            rightState = 'idle';
+            updateStatus('right', 'idle');
+            updateButtons('right');
+            sentenceBufferRight = '';
+            if (flushTimerRight) clearTimeout(flushTimerRight);
+
+            // RIGHT stopped speaking → play LEFT queue (RIGHT speech creates LEFT TTS)
+            console.log(`🛑 [RIGHT] Stop → Playing LEFT audio queue`);
+            playAllAudio('left');
+
+            // Stop MediaRecorder if both channels are idle
+            if (leftState === 'idle' && mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+            }
+        };
+
+        // Handle Deepgram responses with improved merge logic
+        function handleDeepgramMessage(event, channel) {
+            const response = JSON.parse(event.data);
+
+            // Check for UtteranceEnd event → Trigger turn-based playback
+            if (response.type === 'UtteranceEnd') {
+                const targetChannel = channel === 'left' ? 'right' : 'left';
+                console.log(`🛑 [${channel.toUpperCase()}] UtteranceEnd → Play ${targetChannel.toUpperCase()} TTS queue`);
+                flushBuffer(channel);  // Flush any remaining STT buffer
+
+                // Play OPPOSITE channel's TTS queue
+                // LEFT spoke → translations are in RIGHT queue
+                // RIGHT spoke → translations are in LEFT queue
+                playAllAudio(targetChannel);
+                return;
+            }
+
+            const alt = response.channel?.alternatives?.[0];
+            if (!alt || !alt.transcript) return;
+
+            const transcript = alt.transcript;
+            const isFinal = response.is_final;
+            const targetElement = channel === 'left' ? leftTranscript : rightTranscript;
+
+            if (isFinal) {
+                // === Dynamic Wait Strategy ===
+                // Complete (. ? ! or Korean endings) → Immediate send | Incomplete → Buffer
+
+                // Check for punctuation OR Korean sentence endings
+                const hasPunctuation = transcript.trim().match(/[.?!。？！]$/);
+                // Common Korean sentence endings: 다/요/까/죠 + compound forms
+                const hasKoreanEnding = transcript.trim().match(/(다|요|까|죠|니다|습니다|입니다|세요|네요|죠)$/);
+                const isComplete = hasPunctuation || hasKoreanEnding;
+
+                console.log(`📝 [${channel.toUpperCase()}] isFinal: "${transcript}" | Punct: ${!!hasPunctuation} | KR: ${!!hasKoreanEnding}`);
+
+                if (isComplete) {
+                    // Complete sentence - merge with buffer and send immediately for parallel processing
+                    const fullText = channel === 'left' ?
+                        (sentenceBufferLeft + ' ' + transcript).trim() :
+                        (sentenceBufferRight + ' ' + transcript).trim();
+
+                    targetElement.innerHTML = `<span class="final">${fullText}</span>`;
+
+                    // Send immediately - server will process in parallel
+                    console.log(`🚀 [${channel.toUpperCase()}] Complete sentence → Immediate send: "${fullText}"`);
+                    sendToServer(channel, fullText);
+
+                    // Reset merge buffer
+                    if (channel === 'left') {
+                        sentenceBufferLeft = '';
+                    } else {
+                        sentenceBufferRight = '';
+                    }
+                } else {
+                    // Incomplete sentence - add to buffer and wait
+                    if (channel === 'left') {
+                        sentenceBufferLeft = (sentenceBufferLeft + ' ' + transcript).trim();
+                        targetElement.innerHTML = `<span class="final">${sentenceBufferLeft}</span>`;
+                        console.log(`⏳ [LEFT] Incomplete → Buffering (wait for more or UtteranceEnd): "${sentenceBufferLeft}"`);
+                    } else {
+                        sentenceBufferRight = (sentenceBufferRight + ' ' + transcript).trim();
+                        targetElement.innerHTML = `<span class="final">${sentenceBufferRight}</span>`;
+                        console.log(`⏳ [RIGHT] Incomplete → Buffering (wait for more or UtteranceEnd): "${sentenceBufferRight}"`);
+                    }
+                }
+            } else {
+                // Interim result - show with current buffer
+                const buffer = channel === 'left' ? sentenceBufferLeft : sentenceBufferRight;
+                const currentFinal = buffer ? `<span class="final">${buffer}</span> ` : '';
+                targetElement.innerHTML = currentFinal + `<span class="interim">${transcript}...</span>`;
+            }
+        }
+
+        function flushBuffer(channel) {
+            const buffer = channel === 'left' ? sentenceBufferLeft : sentenceBufferRight;
+            if (buffer) {
+                console.log(`🔄 [${channel.toUpperCase()}] UtteranceEnd flush: "${buffer}"`);
+                sendToServer(channel, buffer);
+                if (channel === 'left') {
+                    sentenceBufferLeft = '';
+                } else {
+                    sentenceBufferRight = '';
+                }
+            }
+        }
+
+        // === Turn-Based Playback Functions ===
+
+        function playAllAudio(channel) {
+            const queue = channel === 'left' ? audioQueueLeft : audioQueueRight;
+
+            if (queue.length === 0) {
+                console.log(`[${channel.toUpperCase()}] No audio to play`);
+                // Reset speaking state for next turn
+                if (channel === 'left') {
+                    isUserSpeakingLeft = true;
+                } else {
+                    isUserSpeakingRight = true;
+                }
+                return;
+            }
+
+            console.log(`🎵 [${channel.toUpperCase()}] Turn ended → Playing ${queue.length} audio(s)`);
+
+            // Play all queued audio sequentially
+            function playNext() {
+                if (queue.length === 0) {
+                    console.log(`✅ [${channel.toUpperCase()}] All audio playback complete`);
+                    if (channel === 'left') {
+                        isUserSpeakingLeft = true;  // Reset for next turn
+                    } else {
+                        isUserSpeakingRight = true;
+                    }
+                    return;
+                }
+
+                const audioData = queue.shift();
+                const audioBlob = new Blob([audioData], { type: 'audio/mpeg' });
+                const audioUrl = URL.createObjectURL(audioBlob);
+                const audio = new Audio(audioUrl);
+
+                audio.onended = () => {
+                    URL.revokeObjectURL(audioUrl);
+                    playNext();  // Play next in queue
+                };
+
+                audio.onerror = (e) => {
+                    console.error('Audio playback error:', e);
+                    playNext();  // Continue to next even on error
+                };
+
+                audio.play().catch(e => {
+                    console.error('Audio play() failed:', e);
+                    playNext();
+                });
+            }
+
+            playNext();
+        }
+
+        function sendToServer(channel, text) {
+            if (serverSocket && serverSocket.readyState === WebSocket.OPEN) {
+                const sourceLang = channel === 'left' ? langASelect.value : langBSelect.value;
+                const targetLang = channel === 'left' ? langBSelect.value : langASelect.value;
+
+                console.log(`[${channel.toUpperCase()}] Sending to server: "${text}"`);
+                serverSocket.send(JSON.stringify({
+                    channel: channel,
+                    transcript: text,
+                    source_lang: sourceLang,
+                    target_lang: targetLang
+                }));
+            }
+        }
+
+        function handleServerMessage(event) {
+            if (typeof event.data === 'string') {
+                const msg = JSON.parse(event.data);
+                if (msg.type === 'translation') {
+                    // Track which channel this translation is for (for TTS routing)
+                    lastTranslationTarget = msg.target_channel;
+                    addTranslation(msg.target_channel, msg.original, msg.translation, msg.source_lang, msg.target_lang);
+                }
+            } else if (event.data instanceof ArrayBuffer) {
+                // Queue TTS audio to the correct target channel
+                if (!lastTranslationTarget) {
+                    console.warn('⚠️ TTS audio received but no translation target tracked');
+                    return;
+                }
+
+                console.log(`🎧 TTS audio for [${lastTranslationTarget.toUpperCase()}]`);
+
+                // Route to correct channel: LEFT speech → RIGHT TTS, RIGHT speech → LEFT TTS
+                if (lastTranslationTarget === 'left') {
+                    audioQueueLeft.push(event.data);
+                    console.log(`   → LEFT queue (total: ${audioQueueLeft.length})`);
+                } else if (lastTranslationTarget === 'right') {
+                    audioQueueRight.push(event.data);
+                    console.log(`   → RIGHT queue (total: ${audioQueueRight.length})`);
+                }
+            }
+        }
+
+        function addTranslation(channel, original, translation, sourceLang, targetLang) {
+            const container = channel === 'left' ? leftResults : rightResults;
+            const card = document.createElement('div');
+            card.className = 'result-card';
+            card.innerHTML = `
+                <div class="original">🎤 ${original}</div>
+                <div class="translation">🌐 ${translation}</div>
+                <div class="meta">${sourceLang} → ${targetLang} · ${new Date().toLocaleTimeString()}</div>
+            `;
+            container.insertBefore(card, container.firstChild);
+        }
+
+        async function playAudio(arrayBuffer) {
+            if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            try {
+                const buffer = await audioContext.decodeAudioData(arrayBuffer.slice(0));
+                audioQueue.push(buffer);
+                processAudioQueue();
+            } catch (e) {
+                console.error('Audio decode error:', e);
+            }
+        }
+
+        function processAudioQueue() {
+            if (isPlaying || audioQueue.length === 0) return;
+            isPlaying = true;
+            const buffer = audioQueue.shift();
+            const source = audioContext.createBufferSource();
+            source.buffer = buffer;
+            source.connect(audioContext.destination);
+            source.onended = () => {
+                isPlaying = false;
+                processAudioQueue();
+            };
+            source.start(0);
+        }
+
+        // Font Size Control Logic
+        const fontSizeSlider = document.getElementById('fontSizeSlider');
+        const fontSizeLabel = document.getElementById('fontSizeLabel');
+
+        function setFontSize(size) {
+            size = parseInt(size);
+            document.documentElement.style.setProperty('--transcript-size', `${size}px`);
+            document.documentElement.style.setProperty('--translation-size', `${size - 1}px`);
+            fontSizeLabel.textContent = `${size}px`;
+            fontSizeSlider.value = size;
+            localStorage.setItem('preferredFontSize', size);
+        }
+
+        fontSizeSlider.oninput = (e) => setFontSize(e.target.value);
+
+        // Load persisted font size
+        const savedSize = localStorage.getItem('preferredFontSize');
+        if (savedSize) {
+            setFontSize(savedSize);
+        }
+
+        // Initialize
+        updateButtons('left');
+        updateButtons('right');
+    </script>
+</body>
+
+</html>

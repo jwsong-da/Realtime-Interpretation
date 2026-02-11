@@ -1,0 +1,30 @@
+# Deepgram SDK
+deepgram-sdk>=3.0.0
+
+# Audio processing
+torch>=2.0.0
+torchaudio>=2.0.0
+soundfile>=0.12.0
+sounddevice>=0.4.6
+
+# Transformers
+transformers>=4.35.0
+
+# OpenAI API (for text refinement and translation)
+openai>=1.0.0
+
+# FFmpeg wrapper
+imageio-ffmpeg>=0.4.9
+
+# Required for Qwen3-TTS
+# Note: Install Qwen3-TTS separately with:
+# cd ../qwen3_tts_test/Qwen3-TTS && pip install -e .
+
+# FastAPI & Web Migration
+python-dotenv
+google-generativeai
+fastapi
+uvicorn
+python-multipart
+jinja2
+websockets
